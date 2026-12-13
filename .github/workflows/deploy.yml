@@ -1,0 +1,39 @@
+name: Course checks and Cloudflare deployment
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'worker.js'
+      - 'scripts/deploy.mjs'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: course-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'gugu-py/lantian-law-course'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check course in Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/course"
+          source "$RUNNER_TEMP/course/bin/activate"
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/smoke.py
+      - name: Deploy and verify the public homepage
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/deploy.mjs
